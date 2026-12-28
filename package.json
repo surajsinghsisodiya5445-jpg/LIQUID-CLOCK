@@ -1,1 +1,11 @@
-
+{
+  "name": "liquid-clock",
+  "version": "1.0.0",
+  "description": "Liquid Glass Android Clock, Real Alarm, Interval Timer & Stopwatch",
+  "private": true,
+  "dependencies": {
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/android": "^6.0.0"
+  }
+}
