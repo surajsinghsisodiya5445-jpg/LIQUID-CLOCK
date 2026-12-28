@@ -1,0 +1,124 @@
+name: Build Liquid Clock APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Add Android platform
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+
+      - name: Install Native Clock & Alarm Files
+        run: |
+          mkdir -p android/app/src/main/java/com/suraj/liquidclock
+          cp native/MainActivity.java android/app/src/main/java/com/suraj/liquidclock/MainActivity.java
+          cp native/ClockAlarmPlugin.java android/app/src/main/java/com/suraj/liquidclock/ClockAlarmPlugin.java
+          cp native/AlarmReceiver.java android/app/src/main/java/com/suraj/liquidclock/AlarmReceiver.java
+          cp native/AlarmService.java android/app/src/main/java/com/suraj/liquidclock/AlarmService.java
+          cp native/AlarmActivity.java android/app/src/main/java/com/suraj/liquidclock/AlarmActivity.java
+          cp native/BootReceiver.java android/app/src/main/java/com/suraj/liquidclock/BootReceiver.java
+
+      - name: Configure Alarm Permissions & Components in AndroidManifest
+        run: |
+          python3 - << 'EOF'
+          p = "android/app/src/main/AndroidManifest.xml"
+          with open(p, "r", encoding="utf-8") as f:
+              xml = f.read()
+
+          perms = (
+              '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n'
+              '    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n'
+              '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
+              '    <uses-permission android:name="android.permission.WAKE_LOCK" />\n'
+              '    <uses-permission android:name="android.permission.VIBRATE" />\n'
+              '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
+              '    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />\n'
+              '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
+              '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n'
+              '    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n'
+          )
+          if "SCHEDULE_EXACT_ALARM" not in xml:
+              xml = xml.replace("<application", perms + "\n    <application", 1)
+
+          components = (
+              '\n        <activity\n'
+              '            android:name=".AlarmActivity"\n'
+              '            android:exported="false"\n'
+              '            android:launchMode="singleTop"\n'
+              '            android:excludeFromRecents="true"\n'
+              '            android:showWhenLocked="true"\n'
+              '            android:turnScreenOn="true"\n'
+              '            android:theme="@style/Theme.AppCompat.NoActionBar" />\n\n'
+              '        <service\n'
+              '            android:name=".AlarmService"\n'
+              '            android:exported="false"\n'
+              '            android:foregroundServiceType="mediaPlayback" />\n\n'
+              '        <receiver\n'
+              '            android:name=".AlarmReceiver"\n'
+              '            android:exported="false" />\n\n'
+              '        <receiver\n'
+              '            android:name=".BootReceiver"\n'
+              '            android:enabled="true"\n'
+              '            android:exported="false">\n'
+              '            <intent-filter>\n'
+              '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+              '                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />\n'
+              '                <action android:name="android.intent.action.TIME_SET" />\n'
+              '                <action android:name="android.intent.action.TIMEZONE_CHANGED" />\n'
+              '            </intent-filter>\n'
+              '        </receiver>\n'
+              '    </application>'
+          )
+          if "AlarmService" not in xml:
+              xml = xml.replace("</application>", components, 1)
+
+          with open(p, "w", encoding="utf-8") as f:
+              f.write(xml)
+          EOF
+
+      - name: Generate Android App Icons (if assets/icon.png exists)
+        run: |
+          if [ -f "assets/icon.png" ]; then
+            cp assets/icon.png assets/icon-only.png
+            npx -y @capacitor/assets generate --android --iconBackgroundColor '#1E2A3A' --iconBackgroundColorDark '#0F141E'
+          fi
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Liquid-Clock-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
