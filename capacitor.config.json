@@ -1,0 +1,8 @@
+{
+  "appId": "com.suraj.liquidclock",
+  "appName": "Clock",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#5E6674"
+  }
+}
